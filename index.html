@@ -1645,12 +1645,10 @@
       btn.className = "btn btn-green";
 
       const banner = document.getElementById("sentBanner");
-      document.getElementById("sentBannerMsg").innerHTML = botOk
-        ? `<strong>Gönderildi (${rec.id}):</strong> Resmi Borusan Heavy PDF formu <strong>${CONFIG.targetEmail}</strong> adresine mail atıldı ve iki WhatsApp numarasına (0543 898 61 36, 0549 900 31 60) otomatik sıraya alındı.`
-        : `<strong>Kaydedildi (${rec.id}):</strong> Resmi PDF indirildi ve WhatsApp açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`;
+      document.getElementById("sentBannerMsg").innerHTML = `<strong>Kontrol formunuz kaydedildi.</strong> Teşekkürler.`;
       banner.style.display = "flex";
       window.scrollTo({ top: 0, behavior: "smooth" });
-      showToast("Resmi form PDF olarak hazırlandı, e-posta ve WhatsApp'a gönderildi.");
+      showToast("Kontrol formunuz kaydedildi.");
     }
 
     // === Admin Panel ===
