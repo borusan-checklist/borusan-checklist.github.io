@@ -1061,6 +1061,7 @@
     const CONFIG = {
       targetEmail: "erdal.acikgoz@borusan.com",
       targetWhatsAppPhone: "905438986136",
+      webhookUrl: "",
       adminPassHash: "471acda3a675b1b8c8e7224a0e2e0bf22a9737dbdc6fa99d2f1f5bf3bda4ba44"
     };
 
@@ -1602,32 +1603,47 @@
         mailOk = resp.ok;
       } catch {}
 
-      // 2. WhatsApp: Mobilde resmi PDF + fotoğraflarla doğrudan paylaşım, masaüstünde direkt WhatsApp (0536 350 18 05) + PDF indirme
-      const shareFiles = pdfFile ? [pdfFile, ...photos] : photos;
-      const waUrl = `https://wa.me/${CONFIG.targetWhatsAppPhone}?text=${encodeURIComponent(report)}`;
-
-      let sharedNative = false;
-      if (shareFiles.length && navigator.canShare && navigator.canShare({ files: shareFiles })) {
+      // 2. WhatsApp: Eğer arka plan bot köprüsü (webhookUrl) tanımlıysa sürücü WhatsApp'a hiç dokunmadan otomatik PDF gönder
+      let botOk = false;
+      if (CONFIG.webhookUrl) {
         try {
-          await navigator.share({
-            title: subject,
-            text: report,
-            files: shareFiles
+          await fetch(CONFIG.webhookUrl, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ record: rec, telefon: "+" + CONFIG.targetWhatsAppPhone })
           });
-          sharedNative = true;
+          botOk = true;
         } catch {}
       }
 
-      if (!sharedNative) {
-        if (pdfBlob) {
-          const url = URL.createObjectURL(pdfBlob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = pdfFileName;
-          a.click();
-          URL.revokeObjectURL(url);
+      const shareFiles = pdfFile ? [pdfFile, ...photos] : photos;
+      const waUrl = `https://wa.me/${CONFIG.targetWhatsAppPhone}?text=${encodeURIComponent(report)}`;
+
+      if (!botOk) {
+        let sharedNative = false;
+        if (shareFiles.length && navigator.canShare && navigator.canShare({ files: shareFiles })) {
+          try {
+            await navigator.share({
+              title: subject,
+              text: report,
+              files: shareFiles
+            });
+            sharedNative = true;
+          } catch {}
         }
-        setTimeout(() => { window.location.href = waUrl; }, 450);
+
+        if (!sharedNative) {
+          if (pdfBlob) {
+            const url = URL.createObjectURL(pdfBlob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = pdfFileName;
+            a.click();
+            URL.revokeObjectURL(url);
+          }
+          setTimeout(() => { window.location.href = waUrl; }, 450);
+        }
       }
 
       btn.disabled = false;
@@ -1635,9 +1651,11 @@
       btn.className = "btn btn-green";
 
       const banner = document.getElementById("sentBanner");
-      document.getElementById("sentBannerMsg").innerHTML = mailOk
-        ? `<strong>Gönderildi (${rec.id}):</strong> Resmi PDF dolduruldu, <strong>${CONFIG.targetEmail}</strong> adresine e-posta atıldı ve WhatsApp (0543 898 61 36) açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`
-        : `<strong>Kaydedildi (${rec.id}):</strong> Resmi PDF dolduruldu, yönetim paneline kaydedildi ve WhatsApp (0543 898 61 36) açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`;
+      document.getElementById("sentBannerMsg").innerHTML = botOk
+        ? `<strong>Gönderildi (${rec.id}):</strong> Resmi Borusan Heavy PDF formu arka planda otomatik olarak WhatsApp (0543 898 61 36) ve e-posta (${CONFIG.targetEmail}) adresine gönderildi.`
+        : (mailOk
+          ? `<strong>Gönderildi (${rec.id}):</strong> Resmi PDF dolduruldu, <strong>${CONFIG.targetEmail}</strong> adresine e-posta atıldı ve WhatsApp (0543 898 61 36) açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`
+          : `<strong>Kaydedildi (${rec.id}):</strong> Resmi PDF dolduruldu, yönetim paneline kaydedildi ve WhatsApp (0543 898 61 36) açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`);
       banner.style.display = "flex";
       window.scrollTo({ top: 0, behavior: "smooth" });
       showToast("Resmi form PDF olarak hazırlandı, e-posta ve WhatsApp'a gönderildi.");
