@@ -1060,7 +1060,7 @@
   <script>
     const CONFIG = {
       targetEmail: "erdal.acikgoz@borusan.com",
-      targetWhatsAppPhone: "905438986136",
+      targetWhatsAppPhones: ["905438986136", "905499003160"],
       webhookUrl: "",
       adminPassHash: "471acda3a675b1b8c8e7224a0e2e0bf22a9737dbdc6fa99d2f1f5bf3bda4ba44"
     };
@@ -1577,62 +1577,56 @@
         console.error(e);
       }
 
-      // 1. E-posta: Doldurulmuş resmi Borusan Heavy PDF + fotoğraflarla otomatik gönder
+      // 1. Arka plan Google Apps Script köprüsü varsa: HEM e-postayı (PDF+fotoğraf ekli, aktivasyonsuz!) HEM iki WhatsApp numarasını otomatik gönder
       btn.textContent = "E-posta ve WhatsApp gönderiliyor...";
       const subject = `Borusan Heavy Araç Kontrol Listesi — ${rec.plate} (${rec.driver}) — ${isoToDot(rec.isoDate)}`;
-      let mailOk = false;
-      try {
-        const fd = new FormData();
-        fd.append("_subject", subject);
-        fd.append("_captcha", "false");
-        fd.append("Kayit_No", rec.id);
-        fd.append("Tarih", rec.timestamp);
-        fd.append("Sofor", rec.driver);
-        fd.append("Arac_Turu", rec.vehicle);
-        fd.append("Plaka", rec.plate);
-        fd.append("KM", rec.km);
-        fd.append("Lokasyon", rec.location);
-        fd.append("Rapor", report);
-        if (pdfFile) fd.append("attachment", pdfFile, pdfFileName);
-        photos.forEach((f, idx) => fd.append(`foto_${idx + 1}`, f, f.name));
-        const resp = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(CONFIG.targetEmail)}`, {
-          method: "POST",
-          headers: { "Accept": "application/json" },
-          body: fd
-        });
-        mailOk = resp.ok;
-      } catch {}
 
-      // 2. WhatsApp: Eğer arka plan bot köprüsü (webhookUrl) tanımlıysa sürücü WhatsApp'a hiç dokunmadan otomatik PDF gönder
+      function blobToBase64(b) {
+        return new Promise(resolve => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || "").split(",")[1] || "");
+          r.readAsDataURL(b);
+        });
+      }
+
       let botOk = false;
       if (CONFIG.webhookUrl) {
         try {
+          const pdfBase64 = pdfBlob ? await blobToBase64(pdfBlob) : "";
+          const photoPayloads = [];
+          for (const f of photos) {
+            photoPayloads.push({ name: f.name, mime: f.type || "image/jpeg", data: await blobToBase64(f) });
+          }
           await fetch(CONFIG.webhookUrl, {
             method: "POST",
             mode: "no-cors",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ record: rec, telefon: "+" + CONFIG.targetWhatsAppPhone })
+            body: JSON.stringify({
+              record: rec,
+              subject,
+              report,
+              email: CONFIG.targetEmail,
+              telefon: CONFIG.targetWhatsAppPhones.map(p => "+" + p).join(","),
+              pdfName: pdfFileName,
+              pdfBase64,
+              photos: photoPayloads
+            })
           });
           botOk = true;
         } catch {}
       }
 
       const shareFiles = pdfFile ? [pdfFile, ...photos] : photos;
-      const waUrl = `https://wa.me/${CONFIG.targetWhatsAppPhone}?text=${encodeURIComponent(report)}`;
+      const waUrl = `https://wa.me/${CONFIG.targetWhatsAppPhones[0]}?text=${encodeURIComponent(report)}`;
 
       if (!botOk) {
         let sharedNative = false;
         if (shareFiles.length && navigator.canShare && navigator.canShare({ files: shareFiles })) {
           try {
-            await navigator.share({
-              title: subject,
-              text: report,
-              files: shareFiles
-            });
+            await navigator.share({ title: subject, text: report, files: shareFiles });
             sharedNative = true;
           } catch {}
         }
-
         if (!sharedNative) {
           if (pdfBlob) {
             const url = URL.createObjectURL(pdfBlob);
@@ -1652,10 +1646,8 @@
 
       const banner = document.getElementById("sentBanner");
       document.getElementById("sentBannerMsg").innerHTML = botOk
-        ? `<strong>Gönderildi (${rec.id}):</strong> Resmi Borusan Heavy PDF formu arka planda otomatik olarak WhatsApp (0543 898 61 36) ve e-posta (${CONFIG.targetEmail}) adresine gönderildi.`
-        : (mailOk
-          ? `<strong>Gönderildi (${rec.id}):</strong> Resmi PDF dolduruldu, <strong>${CONFIG.targetEmail}</strong> adresine e-posta atıldı ve WhatsApp (0543 898 61 36) açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`
-          : `<strong>Kaydedildi (${rec.id}):</strong> Resmi PDF dolduruldu, yönetim paneline kaydedildi ve WhatsApp (0543 898 61 36) açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`);
+        ? `<strong>Gönderildi (${rec.id}):</strong> Resmi Borusan Heavy PDF formu <strong>${CONFIG.targetEmail}</strong> adresine mail atıldı ve iki WhatsApp numarasına (0543 898 61 36, 0549 900 31 60) otomatik sıraya alındı.`
+        : `<strong>Kaydedildi (${rec.id}):</strong> Resmi PDF indirildi ve WhatsApp açılıyor. <a href="${waUrl}" style="color:var(--green-dark);font-weight:700;margin-left:6px;">WhatsApp açılmadıysa tıkla</a>`;
       banner.style.display = "flex";
       window.scrollTo({ top: 0, behavior: "smooth" });
       showToast("Resmi form PDF olarak hazırlandı, e-posta ve WhatsApp'a gönderildi.");
